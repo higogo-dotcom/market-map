@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🍯 꿀단지 전통시장 지도</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
+  :root { --honey: #F5A623; --honey-dark: #D4881A; --honey-light: #FEF3DC; --bg: #FFFBF3; --text: #1A1A1A; --muted: #888; --border: #F0E6D0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Noto Sans KR', sans-serif; background: var(--bg); color: var(--text); height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  .top-bar { background: var(--honey); padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; z-index: 100; }
+  .top-bar h1 { font-size: 16px; font-weight: 900; color: white; }
+  .top-bar a { font-size: 12px; color: white; background: rgba(255,255,255,0.25); padding: 4px 10px; border-radius: 20px; text-decoration: none; }
+  .search-bar { background: white; border-bottom: 1px solid var(--border); padding: 8px 12px; display: flex; gap: 8px; flex-shrink: 0; }
+  .search-bar select { flex: 1; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 10px; font-family: inherit; font-size: 14px; background: white; outline: none; }
+  .filter-bar { background: white; padding: 8px 12px; display: flex; gap: 6px; overflow-x: auto; flex-shrink: 0; border-bottom: 1px solid var(--border); }
+  .filter-bar::-webkit-scrollbar { display: none; }
+  .chip { padding: 5px 12px; border-radius: 20px; border: 1.5px solid var(--border); background: white; font-size: 12px; cursor: pointer; white-space: nowrap; font-family: inherit; color: var(--text); flex-shrink: 0; }
+  .chip.active { background: var(--honey); border-color: var(--honey); color: white; font-weight: 700; }
+  #map { flex: 1; width: 100%; }
+  .count-badge { position: fixed; top: 120px; right: 12px; background: white; border-radius: 10px; padding: 6px 12px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: 100; color: var(--muted); }
+  .count-badge strong { color: var(--honey-dark); }
+  .popup { display: none; position: fixed; bottom: 0; left: 0; right: 0; background: white; border-radius: 20px 20px 0 0; box-shadow: 0 -4px 20px rgba(0,0,0,0.15); padding: 20px 20px 40px; z-index: 200; animation: slideUp 0.25s ease; max-height: 60vh; overflow-y: auto; }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .popup.show { display: block; }
+  .popup-handle { width: 40px; height: 4px; background: #ddd; border-radius: 2px; margin: 0 auto 16px; }
+  .popup-title { font-size: 18px; font-weight: 900; margin-bottom: 8px; }
+  .popup-row { display: flex; gap: 8px; margin-bottom: 8px; font-size: 14px; align-items: flex-start; }
+  .popup-icon { font-size: 15px; flex-shrink: 0; }
+  .popup-label { color: var(--muted); flex-shrink: 0; width: 48px; }
+  .popup-value { color: var(--text); flex: 1; line-height: 1.4; }
+  .popup-close { position: absolute; top: 20px; right: 20px; background: #f0f0f0; border: none; border-radius: 50%; width: 32px; height: 32px; font-size: 16px; cursor: pointer; }
+  .loading { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; border-radius: 16px; padding: 24px 32px; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,0.15); z-index: 300; }
+  .spinner { width: 36px; height: 36px; border: 3px solid var(--honey-light); border-top-color: var(--honey); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading p { font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="top-bar">
+  <h1>🍯 꿀단지 전통시장 지도</h1>
+  <a href="https://blog.naver.com/honey-pot-" target="_blank">블로그 구독 →</a>
+</div>
+<div class="search-bar">
+  <select id="sidoSelect" onchange="filterMarkers()">
+    <option value="">📍 전국 전체</option>
+    <option value="서울">서울</option><option value="부산">부산</option><option value="대구">대구</option>
+    <option value="인천">인천</option><option value="광주">광주</option><option value="대전">대전</option>
+    <option value="울산">울산</option><option value="세종">세종</option><option value="경기">경기</option>
+    <option value="강원">강원</option><option value="충북">충북</option><option value="충남">충남</option>
+    <option value="전북">전북</option><option value="전남">전남</option><option value="경북">경북</option>
+    <option value="경남">경남</option><option value="제주">제주</option>
+  </select>
+</div>
+<div class="filter-bar">
+  <button class="chip active" onclick="setChip('전체', this)">전체</button>
+  <button class="chip" onclick="setChip('서울', this)">서울</button>
+  <button class="chip" onclick="setChip('경기', this)">경기</button>
+  <button class="chip" onclick="setChip('부산', this)">부산</button>
+  <button class="chip" onclick="setChip('대구', this)">대구</button>
+  <button class="chip" onclick="setChip('인천', this)">인천</button>
+  <button class="chip" onclick="setChip('광주', this)">광주</button>
+  <button class="chip" onclick="setChip('대전', this)">대전</button>
+  <button class="chip" onclick="setChip('강원', this)">강원</button>
+  <button class="chip" onclick="setChip('충북', this)">충북</button>
+  <button class="chip" onclick="setChip('충남', this)">충남</button>
+  <button class="chip" onclick="setChip('전북', this)">전북</button>
+  <button class="chip" onclick="setChip('전남', this)">전남</button>
+  <button class="chip" onclick="setChip('경북', this)">경북</button>
+  <button class="chip" onclick="setChip('경남', this)">경남</button>
+  <button class="chip" onclick="setChip('제주', this)">제주</button>
+</div>
+<div id="map"></div>
+<div class="count-badge" id="countBadge">불러오는 중...</div>
+<div class="loading" id="loading">
+  <div class="spinner"></div>
+  <p>전통시장 정보를<br>불러오는 중...</p>
+</div>
+<div class="popup" id="popup">
+  <div class="popup-handle"></div>
+  <button class="popup-close" onclick="closePopup()">✕</button>
+  <div class="popup-title" id="popupTitle"></div>
+  <div class="popup-row"><span class="popup-icon">📅</span><span class="popup-label">장날</span><span class="popup-value" id="popupOpn"></span></div>
+  <div class="popup-row"><span class="popup-icon">📍</span><span class="popup-label">주소</span><span class="popup-value" id="popupAddr"></span></div>
+  <div class="popup-row"><span class="popup-icon">🛒</span><span class="popup-label">취급품목</span><span class="popup-value" id="popupItems"></span></div>
+  <div class="popup-row"><span class="popup-icon">📞</span><span class="popup-label">전화</span><span class="popup-value" id="popupTel"></span></div>
+  <div class="popup-row"><span class="popup-icon">🅿️</span><span class="popup-label">주차</span><span class="popup-value" id="popupPark"></span></div>
+</div>
+<script>
+let map, allData = [], allMarkers = [], currentChip = '전체';
+const regionCoords = {
+  '서울':[37.566,126.978],'부산':[35.179,129.075],'대구':[35.871,128.601],
+  '인천':[37.456,126.705],'광주':[35.160,126.852],'대전':[36.350,127.385],
+  '울산':[35.539,129.311],'세종':[36.480,127.289],'경기':[37.275,127.009],
+  '강원':[37.768,128.209],'충북':[36.637,127.729],'충남':[36.659,126.673],
+  '전북':[35.716,127.108],'전남':[34.816,126.992],'경북':[36.576,128.888],
+  '경남':[35.238,128.257],'제주':[33.499,126.543]
+};
+
+// 오늘 장날 체크
+function isTodayMarket(opn) {
+  if(!opn) return false;
+  const today = new Date().getDate(); // 오늘 날짜 (1~31)
+  const nums = opn.match(/\d+/g);
+  if(!nums) return false;
+  return nums.some(n => today % 10 === parseInt(n) % 10 && parseInt(n) <= 10);
+}
+
+function getMarkerColor(item) {
+  if(isTodayMarket(item.opn)) return '#27AE60'; // 초록 - 오늘 장날
+  return '#4A90D9'; // 파랑 - 그외
+}
+
+function makeMarkerImage(color) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36">
+    <path d="M14 0C6.3 0 0 6.3 0 14c0 9.8 14 22 14 22s14-12.2 14-22C28 6.3 21.7 0 14 0z" fill="${color}"/>
+    <circle cx="14" cy="14" r="6" fill="white"/>
+  </svg>`;
+  return new kakao.maps.MarkerImage(
+    'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg),
+    new kakao.maps.Size(28, 36),
+    { offset: new kakao.maps.Point(14, 36) }
+  );
+}
+
+function initMap() {
+  map = new kakao.maps.Map(document.getElementById('map'), {
+    center: new kakao.maps.LatLng(36.5, 127.5),
+    level: 13
+  });
+  loadData();
+}
+
+async function loadData() {
+  document.getElementById('loading').style.display = 'block';
+  try {
+    const res = await fetch('markets.json');
+    allData = await res.json();
+    document.getElementById('loading').style.display = 'none';
+    renderMarkers(allData);
+  } catch(e) {
+    document.getElementById('loading').innerHTML = '<p>데이터 로딩 실패 😅<br>잠시 후 새로고침해주세요</p>';
+  }
+}
+
+function renderMarkers(data) {
+  allMarkers.forEach(m => m.setMap(null));
+  allMarkers = [];
+  data.forEach(function(item) {
+    if(!item.lat || !item.lng) return;
+    var marker = new kakao.maps.Marker({
+      position: new kakao.maps.LatLng(item.lat, item.lng),
+      image: makeMarkerImage(getMarkerColor(item)),
+      map: map,
+      clickable: true
+    });
+    (function(m, i) {
+      kakao.maps.event.addListener(m, 'click', function() {
+        showPopup(i);
+      });
+    })(marker, item);
+    allMarkers.push(marker);
+  });
+  document.getElementById('countBadge').innerHTML = `총 <strong>${data.length}</strong>개 시장`;
+}
+
+function filterMarkers() {
+  const sido = document.getElementById('sidoSelect').value;
+  const filtered = allData.filter(item => {
+    const sidoOk = !sido || item.sido === sido;
+    const chipOk = currentChip === '전체' || item.sido === currentChip;
+    return sidoOk && chipOk;
+  });
+  renderMarkers(filtered);
+  const target = sido || currentChip;
+  if(target && regionCoords[target]) {
+    map.setCenter(new kakao.maps.LatLng(...regionCoords[target]));
+    map.setLevel(9);
+  }
+}
+
+function setChip(val, el) {
+  currentChip = val;
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  filterMarkers();
+}
+
+function showPopup(item) {
+  document.getElementById('popupTitle').textContent = item.name || '';
+  document.getElementById('popupOpn').textContent = item.opn || '정보없음';
+  document.getElementById('popupAddr').textContent = item.addr || '정보없음';
+  document.getElementById('popupItems').textContent = item.items || '정보없음';
+  document.getElementById('popupTel').textContent = item.tel || '정보없음';
+  document.getElementById('popupPark').textContent = item.park === 'Y' ? '있음 🅿️' : '없음';
+  document.getElementById('popup').classList.add('show');
+}
+
+function closePopup() {
+  document.getElementById('popup').classList.remove('show');
+}
+
+document.addEventListener('click', e => {
+  const popup = document.getElementById('popup');
+  if(popup.classList.contains('show') && !popup.contains(e.target) && !e.target.closest('#map')) closePopup();
+});
+</script>
+<script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=9ddafafd50b0d86a88eda2b9609d4567&libraries=services"></script>
+<script>window.onload = initMap;</script>
+</body>
+</html>
